@@ -52,6 +52,8 @@ import org.jheaps.tree.ReflectedHeap;
 import org.jheaps.tree.ReflectedPairingHeap;
 import org.jheaps.tree.SimpleFibonacciHeap;
 import org.jheaps.tree.SkewHeap;
+import org.jheaps.tree.SlimHeap;
+import org.jheaps.tree.SmoothHeap;
 import org.jheaps.tree.StrictFibonacciHeap;
 import org.junit.Test;
 
@@ -71,6 +73,8 @@ public class RegressionTest {
         heaps.add(new LeftistHeap<Integer, Integer>());
         heaps.add(new SkewHeap<Integer, Integer>());
         heaps.add(new HollowHeap<Integer, Integer>());
+        heaps.add(new SlimHeap<Integer, Integer>());
+        heaps.add(new SmoothHeap<Integer, Integer>());
         return heaps;
     }
 

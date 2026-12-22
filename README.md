@@ -72,6 +72,8 @@ The library contains an extensive collection of heap data structures such as:
   * Pairing mergeable and addressable heaps
   * Pure variant of Pairing heaps
   * Costless-meld variant of Pairing heaps
+  * Slim heaps
+  * Smooth heaps
   * Rank-Pairing (type-1) mergeable and addressable heaps
   * Leftist mergeable and addressable heaps
   * Explicit binary tree addressable heaps
