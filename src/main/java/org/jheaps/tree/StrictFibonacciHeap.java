@@ -17,6 +17,9 @@
  */
 package org.jheaps.tree;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.util.Comparator;
 import java.util.NoSuchElementException;
@@ -26,6 +29,8 @@ import org.jheaps.MergeableAddressableHeap;
 import org.jheaps.annotations.ConstantTime;
 import org.jheaps.annotations.LogarithmicTime;
 import org.jheaps.annotations.VisibleForTesting;
+import org.jheaps.internal.Linked;
+import org.jheaps.internal.Links;
 
 /**
  * Strict Fibonacci heaps. The heap is sorted according to the {@linkplain Comparable
@@ -113,7 +118,7 @@ import org.jheaps.annotations.VisibleForTesting;
  */
 public class StrictFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>, Serializable {
 
-    private final static long serialVersionUID = 1;
+    private final static long serialVersionUID = 2;
 
     /**
      * The comparator used to maintain order in this heap, or null if it uses the
@@ -271,6 +276,9 @@ public class StrictFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
     @SuppressWarnings("unchecked")
     public void meld(MergeableAddressableHeap<K, V> other) {
         StrictFibonacciHeap<K, V> o = (StrictFibonacciHeap<K, V>) other;
+        if (o == this) {
+            throw new IllegalArgumentException("Cannot meld a heap with itself!");
+        }
 
         // check same comparator
         if (comparator != null) {
@@ -334,9 +342,9 @@ public class StrictFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
      * repoint the outer wrapper at whichever heap record turns out to be the larger one,
      * without ever having to rewrite any existing node's or rank's back-pointer.
      */
-    static class HeapRecord<K, V> implements Serializable {
+    static class HeapRecord<K, V> implements Linked {
 
-        private final static long serialVersionUID = 1;
+        private final static long serialVersionUID = 2;
 
         // fix-list groups
         static final int PASSIVE = 0;
@@ -349,15 +357,15 @@ public class StrictFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
 
         final Comparator<? super K> comparator;
         long size;
-        Node<K, V> root;
-        Rank<K, V> rankList;
-        Node<K, V> fixPassive;
-        Node<K, V> fixFreeMultiple;
-        Node<K, V> fixFreeSingle;
-        Node<K, V> fixLossZero;
-        Node<K, V> fixLossOneMultiple;
-        Node<K, V> fixLossOneSingle;
-        Node<K, V> fixLossTwo;
+        transient Node<K, V> root;
+        transient Rank<K, V> rankList;
+        transient Node<K, V> fixPassive;
+        transient Node<K, V> fixFreeMultiple;
+        transient Node<K, V> fixFreeSingle;
+        transient Node<K, V> fixLossZero;
+        transient Node<K, V> fixLossOneMultiple;
+        transient Node<K, V> fixLossOneSingle;
+        transient Node<K, V> fixLossTwo;
 
         /*
          * Union-find pointer used both to mark this record permanently passive
@@ -365,7 +373,7 @@ public class StrictFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
          * absorbed several melds ago find its current owner in amortized O(1) time via
          * path compression. A record is active if and only if other == this.
          */
-        HeapRecord<K, V> other;
+        transient HeapRecord<K, V> other;
 
         HeapRecord(Comparator<? super K> comparator) {
             this.comparator = comparator;
@@ -746,9 +754,9 @@ public class StrictFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
     }
 
     // --------------------------------------------------------------------
-    static class Node<K, V> implements AddressableHeap.Handle<K, V>, Serializable {
+    static class Node<K, V> implements AddressableHeap.Handle<K, V>, Linked {
 
-        private final static long serialVersionUID = 1;
+        private final static long serialVersionUID = 2;
 
         /*
          * Global, monotonically increasing counter used only to break ties between
@@ -763,19 +771,19 @@ public class StrictFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
         V value;
 
         // tree structure
-        Node<K, V> parent;
-        Node<K, V> leftChild;
-        Node<K, V> left;
-        Node<K, V> right;
+        transient Node<K, V> parent;
+        transient Node<K, V> leftChild;
+        transient Node<K, V> left;
+        transient Node<K, V> right;
 
         // active-node state
         boolean free;
         int loss;
-        Rank<K, V> rank;
+        transient Rank<K, V> rank;
 
         // fix-list
-        Node<K, V> fixPrev;
-        Node<K, V> fixNext;
+        transient Node<K, V> fixPrev;
+        transient Node<K, V> fixNext;
 
         final long seq;
 
@@ -1213,16 +1221,16 @@ public class StrictFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
     }
 
     // --------------------------------------------------------------------
-    static class Rank<K, V> implements Serializable {
+    static class Rank<K, V> implements Linked {
 
-        private final static long serialVersionUID = 1;
+        private final static long serialVersionUID = 2;
 
         int rank;
-        Rank<K, V> prev;
-        Rank<K, V> next;
-        HeapRecord<K, V> heap;
-        Node<K, V> free;
-        Node<K, V> lossOne;
+        transient Rank<K, V> prev;
+        transient Rank<K, V> next;
+        transient HeapRecord<K, V> heap;
+        transient Node<K, V> free;
+        transient Node<K, V> lossOne;
         int referenceCount;
 
         Rank(HeapRecord<K, V> heap, int rank) {
@@ -1295,6 +1303,16 @@ public class StrictFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
     private static class GroupInfo<K, V> {
         int count;
         Node<K, V> first;
+    }
+
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject();
+        Links.write(out, rec);
+    }
+
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        Links.read(in);
     }
 
 }

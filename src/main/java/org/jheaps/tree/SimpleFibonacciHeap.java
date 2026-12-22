@@ -17,6 +17,9 @@
  */
 package org.jheaps.tree;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.lang.reflect.Array;
 import java.util.Comparator;
@@ -26,6 +29,8 @@ import org.jheaps.AddressableHeap;
 import org.jheaps.MergeableAddressableHeap;
 import org.jheaps.annotations.ConstantTime;
 import org.jheaps.annotations.LogarithmicTime;
+import org.jheaps.internal.Linked;
+import org.jheaps.internal.Links;
 
 /**
  * Simple Fibonacci heaps. The heap is sorted according to the
@@ -94,7 +99,7 @@ import org.jheaps.annotations.LogarithmicTime;
  */
 public class SimpleFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>, Serializable {
 
-    private final static long serialVersionUID = 1;
+    private final static long serialVersionUID = 2;
 
     /**
      * Size of consolidation auxiliary array. Computed for number of elements
@@ -299,6 +304,12 @@ public class SimpleFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
     @ConstantTime(amortized = true)
     public void meld(MergeableAddressableHeap<K, V> other) {
         SimpleFibonacciHeap<K, V> h = (SimpleFibonacciHeap<K, V>) other;
+        if (h == this) {
+            throw new IllegalArgumentException("Cannot meld a heap with itself!");
+        }
+        if (this.other != this) {
+            throw new IllegalStateException("A heap cannot be used after a meld.");
+        }
 
         // check same comparator
         if (comparator != null) {
@@ -342,9 +353,9 @@ public class SimpleFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
     }
 
     // --------------------------------------------------------------------
-    static class Node<K, V> implements AddressableHeap.Handle<K, V>, Serializable {
+    static class Node<K, V> implements AddressableHeap.Handle<K, V>, Linked {
 
-        private final static long serialVersionUID = 1;
+        private final static long serialVersionUID = 2;
 
         /*
          * We maintain explicitly the belonging heap, instead of using an inner
@@ -354,10 +365,10 @@ public class SimpleFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
 
         K key;
         V value;
-        Node<K, V> parent; // parent
-        Node<K, V> child; // any child
-        Node<K, V> next; // younger sibling
-        Node<K, V> prev; // older sibling
+        transient Node<K, V> parent; // parent
+        transient Node<K, V> child; // any child
+        transient Node<K, V> next; // younger sibling
+        transient Node<K, V> prev; // older sibling
         int rank; // node rank
         boolean mark; // marked or not
 
@@ -458,13 +469,12 @@ public class SimpleFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
         if (c > 0) {
             throw new IllegalArgumentException("Keys can only be decreased!");
         }
+        if (n.next == null) {
+            throw new IllegalArgumentException("Invalid handle!");
+        }
         n.key = newKey;
         if (c == 0) {
             return;
-        }
-
-        if (n.next == null) {
-            throw new IllegalArgumentException("Invalid handle!");
         }
 
         // if not root and heap order violation
@@ -489,13 +499,12 @@ public class SimpleFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
         if (c > 0) {
             throw new IllegalArgumentException("Keys can only be decreased!");
         }
+        if (n.next == null) {
+            throw new IllegalArgumentException("Invalid handle!");
+        }
         n.key = newKey;
         if (c == 0) {
             return;
-        }
-
-        if (n.next == null) {
-            throw new IllegalArgumentException("Invalid handle!");
         }
 
         // if not root and heap order violation
@@ -776,6 +785,16 @@ public class SimpleFibonacciHeap<K, V> implements MergeableAddressableHeap<K, V>
         if (y.rank > 0) {
             --y.rank;
         }
+    }
+
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject();
+        Links.write(out, root);
+    }
+
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        Links.read(in);
     }
 
 }

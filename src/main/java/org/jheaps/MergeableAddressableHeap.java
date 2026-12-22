@@ -67,6 +67,11 @@ public interface MergeableAddressableHeap<K, V> extends AddressableHeap<K, V> {
      *             if {@code other} is not compatible with this heap
      * @throws IllegalArgumentException
      *             if {@code other} does not have a compatible comparator
+     * @throws IllegalArgumentException
+     *             if {@code other} is this heap
+     * @throws IllegalStateException
+     *             if this heap or {@code other} has already been used as the
+     *             argument of a meld
      */
     void meld(MergeableAddressableHeap<K, V> other);
 

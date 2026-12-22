@@ -1,5 +1,8 @@
 package org.jheaps.dag;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.lang.reflect.Array;
 import java.util.Comparator;
@@ -9,6 +12,8 @@ import org.jheaps.AddressableHeap;
 import org.jheaps.MergeableAddressableHeap;
 import org.jheaps.annotations.ConstantTime;
 import org.jheaps.annotations.LogarithmicTime;
+import org.jheaps.internal.Linked;
+import org.jheaps.internal.Links;
 
 /**
  * Hollow heaps. The heap is sorted according to the {@linkplain Comparable
@@ -75,7 +80,7 @@ import org.jheaps.annotations.LogarithmicTime;
  */
 public class HollowHeap<K, V> implements MergeableAddressableHeap<K, V>, Serializable {
 
-    private final static long serialVersionUID = 1;
+    private final static long serialVersionUID = 2;
 
     /**
      * Size of bucket array. Based on maximum rank.
@@ -279,6 +284,12 @@ public class HollowHeap<K, V> implements MergeableAddressableHeap<K, V>, Seriali
     @ConstantTime
     public void meld(MergeableAddressableHeap<K, V> other) {
         HollowHeap<K, V> h = (HollowHeap<K, V>) other;
+        if (h == this) {
+            throw new IllegalArgumentException("Cannot meld a heap with itself!");
+        }
+        if (this.other != this) {
+            throw new IllegalStateException("A heap cannot be used after a meld.");
+        }
 
         // check same comparator
         if (comparator != null) {
@@ -314,7 +325,7 @@ public class HollowHeap<K, V> implements MergeableAddressableHeap<K, V>, Seriali
     // --------------------------------------------------------------------
     static class Item<K, V> implements AddressableHeap.Handle<K, V>, Serializable {
 
-        private final static long serialVersionUID = 1;
+        private final static long serialVersionUID = 2;
 
         private HollowNode<K, V> node;
         private K key;
@@ -365,9 +376,9 @@ public class HollowHeap<K, V> implements MergeableAddressableHeap<K, V>, Seriali
 
     }
 
-    static class HollowNode<K, V> implements Serializable {
+    static class HollowNode<K, V> implements Linked {
 
-        private final static long serialVersionUID = 1;
+        private final static long serialVersionUID = 2;
 
         /*
          * We maintain explicitly the belonging heap, instead of using an inner
@@ -376,10 +387,10 @@ public class HollowHeap<K, V> implements MergeableAddressableHeap<K, V>, Seriali
         HollowHeap<K, V> heap;
 
         K key;
-        HollowNode<K, V> child; // child
-        HollowNode<K, V> next; // next sibling in list of children of first
+        transient HollowNode<K, V> child; // child
+        transient HollowNode<K, V> next; // next sibling in list of children of first
                                // parent
-        HollowNode<K, V> sp; // second parent
+        transient HollowNode<K, V> sp; // second parent
         int rank;
 
         /*
@@ -569,6 +580,16 @@ public class HollowHeap<K, V> implements MergeableAddressableHeap<K, V>, Seriali
             v.child = w;
             return v;
         }
+    }
+
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject();
+        Links.write(out, root);
+    }
+
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        Links.read(in);
     }
 
 }

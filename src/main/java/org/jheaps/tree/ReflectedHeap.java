@@ -449,6 +449,12 @@ public class ReflectedHeap<K, V> implements MergeableDoubleEndedAddressableHeap<
     @Override
     public void meld(MergeableDoubleEndedAddressableHeap<K, V> other) {
         ReflectedHeap<K, V> h = (ReflectedHeap<K, V>) other;
+        if (h == this) {
+            throw new IllegalArgumentException("Cannot meld a heap with itself!");
+        }
+        if (this.other != this) {
+            throw new IllegalStateException("A heap cannot be used after a meld.");
+        }
 
         // check same comparator
         if (comparator != null) {

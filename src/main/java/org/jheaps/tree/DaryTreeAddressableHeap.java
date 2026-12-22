@@ -1,5 +1,8 @@
 package org.jheaps.tree;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.lang.reflect.Array;
 import java.util.Comparator;
@@ -8,6 +11,8 @@ import java.util.NoSuchElementException;
 import org.jheaps.AddressableHeap;
 import org.jheaps.annotations.ConstantTime;
 import org.jheaps.annotations.LogarithmicTime;
+import org.jheaps.internal.Linked;
+import org.jheaps.internal.Links;
 
 /**
  * An explicit d-ary tree addressable heap. The heap is sorted according to the
@@ -55,7 +60,7 @@ import org.jheaps.annotations.LogarithmicTime;
  */
 public class DaryTreeAddressableHeap<K, V> implements AddressableHeap<K, V>, Serializable {
 
-    private static final long serialVersionUID = 1;
+    private static final long serialVersionUID = 2;
 
     /**
      * The comparator used to maintain order in this heap, or null if it uses
@@ -229,14 +234,14 @@ public class DaryTreeAddressableHeap<K, V> implements AddressableHeap<K, V>, Ser
     }
 
     // handle
-    private class Node implements AddressableHeap.Handle<K, V>, Serializable {
+    private class Node implements AddressableHeap.Handle<K, V>, Linked {
 
-        private final static long serialVersionUID = 1;
+        private final static long serialVersionUID = 2;
 
         K key;
         V value;
-        Node parent;
-        Node[] children;
+        transient Node parent;
+        transient Node[] children;
 
         @SuppressWarnings("unchecked")
         Node(K key, V value, int d) {
@@ -314,6 +319,8 @@ public class DaryTreeAddressableHeap<K, V> implements AddressableHeap<K, V>, Ser
             if (size == 0) {
                 root = null;
             } else if (this != last) {
+                // the last node may come from a different subtree
+                fixup(last);
                 fixdown(last);
             }
         }
@@ -551,6 +558,16 @@ public class DaryTreeAddressableHeap<K, V> implements AddressableHeap<K, V>, Ser
         } else if (root == b) {
             root = a;
         }
+    }
+
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject();
+        Links.write(out, root);
+    }
+
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        Links.read(in);
     }
 
 }

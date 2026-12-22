@@ -17,6 +17,9 @@
  */
 package org.jheaps.tree;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.util.ArrayDeque;
 import java.util.Comparator;
@@ -27,6 +30,8 @@ import org.jheaps.AddressableHeap;
 import org.jheaps.MergeableAddressableHeap;
 import org.jheaps.annotations.ConstantTime;
 import org.jheaps.annotations.VisibleForTesting;
+import org.jheaps.internal.Linked;
+import org.jheaps.internal.Links;
 
 /**
  * A binary tree soft addressable heap. The heap is sorted according to the
@@ -104,7 +109,7 @@ import org.jheaps.annotations.VisibleForTesting;
  */
 public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressableHeap<K, V>, Serializable {
 
-    private static final long serialVersionUID = 1;
+    private static final long serialVersionUID = 2;
 
     /**
      * The comparator used to maintain order in this heap, or null if it uses
@@ -254,6 +259,12 @@ public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressable
     @Override
     public void meld(MergeableAddressableHeap<K, V> other) {
         BinaryTreeSoftAddressableHeap<K, V> h = (BinaryTreeSoftAddressableHeap<K, V>) other;
+        if (h == this) {
+            throw new IllegalArgumentException("Cannot meld a heap with itself!");
+        }
+        if (this.other != this) {
+            throw new IllegalStateException("A heap cannot be used after a meld.");
+        }
 
         // check same comparator
         if (comparator != null) {
@@ -346,11 +357,7 @@ public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressable
 
         // remove from list
         SoftHandle<K, V> result = root.cHead;
-        if (result.next != null) {
-            result.next.prev = null;
-            result.next.tree = root;
-        }
-        root.cHead = result.next;
+        removeHead(root);
         root.cSize--;
 
         // replenish keys if needed
@@ -358,12 +365,12 @@ public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressable
             if (root.left != null || root.right != null) {
                 // get keys from children
                 sift(root);
+            }
+            if (root.cHead == null) {
+                // still empty, just remove the tree
+                removeTree(minRootListNode);
+            } else {
                 updateSuffixMin(minRootListNode);
-            } else if (root.cHead == null) {
-                // no children and empty list, just remove the tree
-                RootListNode<K, V> minRootPrevListNode = minRootListNode.prev;
-                delete(minRootListNode);
-                updateSuffixMin(minRootPrevListNode);
             }
         }
 
@@ -376,12 +383,12 @@ public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressable
 
     // --------------------------------------------------------------------
     @VisibleForTesting
-    static class RootList<K, V> implements Serializable {
+    static class RootList<K, V> implements Linked {
 
-        private static final long serialVersionUID = 1;
+        private static final long serialVersionUID = 2;
 
-        RootListNode<K, V> head;
-        RootListNode<K, V> tail;
+        transient RootListNode<K, V> head;
+        transient RootListNode<K, V> tail;
 
         RootList() {
             this.head = null;
@@ -391,14 +398,14 @@ public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressable
 
     // --------------------------------------------------------------------
     @VisibleForTesting
-    static class RootListNode<K, V> implements Serializable {
+    static class RootListNode<K, V> implements Linked {
 
-        private static final long serialVersionUID = 1;
+        private static final long serialVersionUID = 2;
 
-        RootListNode<K, V> next;
-        RootListNode<K, V> prev;
-        RootListNode<K, V> suffixMin;
-        TreeNode<K, V> root;
+        transient RootListNode<K, V> next;
+        transient RootListNode<K, V> prev;
+        transient RootListNode<K, V> suffixMin;
+        transient TreeNode<K, V> root;
 
         RootListNode(TreeNode<K, V> tree) {
             this.root = tree;
@@ -411,22 +418,26 @@ public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressable
 
     // --------------------------------------------------------------------
     @VisibleForTesting
-    static class TreeNode<K, V> implements Serializable {
+    static class TreeNode<K, V> implements Linked {
 
-        private static final long serialVersionUID = 1;
+        private static final long serialVersionUID = 2;
 
         // rank
         int rank;
         // parent
-        Object parent;
+        transient Object parent;
         // left child
-        TreeNode<K, V> left;
+        transient TreeNode<K, V> left;
         // right child
-        TreeNode<K, V> right;
+        transient TreeNode<K, V> right;
         // corrupted list head
-        SoftHandle<K, V> cHead;
-        // corrupted list tail
-        SoftHandle<K, V> cTail;
+        transient SoftHandle<K, V> cHead;
+        /*
+         * Sentinel which terminates a non-empty corrupted list. It allows any
+         * element but the first to be unlinked without knowing the tree which
+         * currently holds it.
+         */
+        transient SoftHandle<K, V> cTail;
         /*
          * Corrupted list size. This may be larger than the actual size as it
          * contains also a count of ghost elements (deleted by using directly
@@ -447,12 +458,15 @@ public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressable
             this.left = null;
             this.right = null;
             this.cHead = n;
-            this.cTail = n;
             if (n != null) {
+                this.cTail = new SoftHandle<K, V>(null, null, null);
+                n.next = cTail;
+                cTail.prev = n;
                 this.cSize = 1;
                 this.cKey = n.key;
                 n.tree = this;
             } else {
+                this.cTail = null;
                 this.cSize = 0;
                 this.cKey = null;
             }
@@ -461,9 +475,9 @@ public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressable
 
     // --------------------------------------------------------------------
     @VisibleForTesting
-    static class SoftHandle<K, V> implements AddressableHeap.Handle<K, V>, Serializable {
+    static class SoftHandle<K, V> implements AddressableHeap.Handle<K, V>, Linked {
 
-        private static final long serialVersionUID = 1;
+        private static final long serialVersionUID = 2;
 
         /*
          * We maintain explicitly the belonging heap, instead of using an inner
@@ -473,15 +487,15 @@ public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressable
 
         K key;
         V value;
-        SoftHandle<K, V> next;
-        SoftHandle<K, V> prev;
+        transient SoftHandle<K, V> next;
+        transient SoftHandle<K, V> prev;
 
         /*
          * We maintain the invariant that the first node of a list must contain
          * the tree that it belongs. Due to appending lists, other nodes may
          * point to the wrong tree.
          */
-        TreeNode<K, V> tree;
+        transient TreeNode<K, V> tree;
 
         SoftHandle(BinaryTreeSoftAddressableHeap<K, V> heap, K key, V value) {
             this.heap = heap;
@@ -603,14 +617,15 @@ public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressable
             }
 
             // grab non-empty list from left child
-            xLeft.cTail.next = x.cHead;
-            if (x.cHead != null) {
-                x.cHead.prev = xLeft.cTail;
+            if (x.cHead == null) {
+                x.cTail = xLeft.cTail;
+            } else {
+                // prepend, dropping the sentinel of the left child
+                SoftHandle<K, V> last = xLeft.cTail.prev;
+                last.next = x.cHead;
+                x.cHead.prev = last;
             }
             x.cHead = xLeft.cHead;
-            if (x.cTail == null) {
-                x.cTail = xLeft.cTail;
-            }
             x.cHead.tree = x;
             x.cSize += xLeft.cSize;
 
@@ -919,6 +934,37 @@ public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressable
     }
 
     /**
+     * Remove the first element from the corrupted list of a tree. The next
+     * element, if any, becomes first and is updated to point to the tree.
+     * 
+     * @param tree
+     *            a tree with a non-empty list
+     */
+    private void removeHead(TreeNode<K, V> tree) {
+        SoftHandle<K, V> next = tree.cHead.next;
+        if (next == tree.cTail) {
+            tree.cHead = null;
+            tree.cTail = null;
+        } else {
+            next.prev = null;
+            next.tree = tree;
+            tree.cHead = next;
+        }
+    }
+
+    /**
+     * Remove a tree from the root list and repair the suffix minimum pointers.
+     * 
+     * @param n
+     *            the root list node of the tree
+     */
+    private void removeTree(RootListNode<K, V> n) {
+        RootListNode<K, V> prev = n.prev;
+        delete(n);
+        updateSuffixMin(prev);
+    }
+
+    /**
      * Delete an element.
      * 
      * @param n
@@ -939,46 +985,36 @@ public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressable
         if (tree.cHead != n) {
             /*
              * Not first in list. Each case, remove and leave as ghost element.
+             * The sentinel guarantees that there is always a next element.
              */
-            if (n.next != null) {
-                n.next.prev = n.prev;
-            }
             n.prev.next = n.next;
+            n.next.prev = n.prev;
         } else {
             /*
              * First in list
              */
-            SoftHandle<K, V> nNext = n.next;
-            tree.cHead = nNext;
-            if (nNext != null) {
-                /*
-                 * More elements exists, remove and leave as ghost element.
-                 * Update new first element to point to correct tree.
-                 */
-                nNext.prev = null;
-                nNext.tree = tree;
-            } else {
+            removeHead(tree);
+            if (tree.cHead == null) {
                 /*
                  * No more elements, sift.
                  */
                 sift(tree);
 
-                /*
-                 * If still no elements, remove tree.
-                 */
-                if (tree.cHead == null) {
-                    if (tree.parent instanceof TreeNode) {
-                        TreeNode<K, V> p = (TreeNode<K, V>) tree.parent;
-                        if (p.left == tree) {
-                            p.left = null;
-                        } else {
-                            p.right = null;
-                        }
+                if (tree.parent instanceof RootListNode) {
+                    RootListNode<K, V> rootListNode = (RootListNode<K, V>) tree.parent;
+                    if (tree.cHead == null) {
+                        removeTree(rootListNode);
                     } else {
-                        delete((RootListNode<K, V>) tree.parent);
+                        updateSuffixMin(rootListNode);
+                    }
+                } else if (tree.cHead == null) {
+                    TreeNode<K, V> p = (TreeNode<K, V>) tree.parent;
+                    if (p.left == tree) {
+                        p.left = null;
+                    } else {
+                        p.right = null;
                     }
                 }
-
             }
         }
 
@@ -987,6 +1023,16 @@ public class BinaryTreeSoftAddressableHeap<K, V> implements MergeableAddressable
         n.next = null;
 
         size--;
+    }
+
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject();
+        Links.write(out, rootList);
+    }
+
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        Links.read(in);
     }
 
 }

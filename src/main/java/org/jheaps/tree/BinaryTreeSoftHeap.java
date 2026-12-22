@@ -17,6 +17,9 @@
  */
 package org.jheaps.tree;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.util.ArrayDeque;
 import java.util.Comparator;
@@ -27,6 +30,8 @@ import org.jheaps.Heap;
 import org.jheaps.MergeableHeap;
 import org.jheaps.annotations.ConstantTime;
 import org.jheaps.annotations.VisibleForTesting;
+import org.jheaps.internal.Linked;
+import org.jheaps.internal.Links;
 
 /**
  * A binary tree soft heap. The heap is sorted according to the
@@ -83,7 +88,7 @@ import org.jheaps.annotations.VisibleForTesting;
  */
 public class BinaryTreeSoftHeap<K> implements Heap<K>, MergeableHeap<K>, Serializable {
 
-    private static final long serialVersionUID = 1;
+    private static final long serialVersionUID = 2;
 
     /**
      * The comparator used to maintain order in this heap, or null if it uses
@@ -113,6 +118,11 @@ public class BinaryTreeSoftHeap<K> implements Heap<K>, MergeableHeap<K>, Seriali
      */
     @VisibleForTesting
     final RootList<K> rootList;
+
+    /**
+     * References the current heap, or the heap which consumed it during a meld.
+     */
+    private BinaryTreeSoftHeap<K> other;
 
     /**
      * Size of the heap.
@@ -172,6 +182,7 @@ public class BinaryTreeSoftHeap<K> implements Heap<K>, MergeableHeap<K>, Seriali
         this.rootList = new RootList<K>();
         this.comparator = comparator;
         this.size = 0;
+        this.other = this;
     }
 
     /**
@@ -220,6 +231,12 @@ public class BinaryTreeSoftHeap<K> implements Heap<K>, MergeableHeap<K>, Seriali
     @Override
     public void meld(MergeableHeap<K> other) {
         BinaryTreeSoftHeap<K> h = (BinaryTreeSoftHeap<K>) other;
+        if (h == this) {
+            throw new IllegalArgumentException("Cannot meld a heap with itself!");
+        }
+        if (this.other != this) {
+            throw new IllegalStateException("A heap cannot be used after a meld.");
+        }
 
         // check same comparator
         if (comparator != null) {
@@ -234,6 +251,10 @@ public class BinaryTreeSoftHeap<K> implements Heap<K>, MergeableHeap<K>, Seriali
             throw new IllegalArgumentException("Cannot meld heaps with different error rates!");
         }
 
+        if (h.other != h) {
+            throw new IllegalStateException("A heap cannot be used after a meld.");
+        }
+
         // perform the meld
         mergeInto(h.rootList.head, h.rootList.tail);
         size += h.size;
@@ -242,6 +263,9 @@ public class BinaryTreeSoftHeap<K> implements Heap<K>, MergeableHeap<K>, Seriali
         h.size = 0;
         h.rootList.head = null;
         h.rootList.tail = null;
+
+        // take ownership
+        h.other = this;
     }
 
     /**
@@ -249,6 +273,9 @@ public class BinaryTreeSoftHeap<K> implements Heap<K>, MergeableHeap<K>, Seriali
      */
     @Override
     public void insert(K key) {
+        if (other != this) {
+            throw new IllegalStateException("A heap cannot be used after a meld");
+        }
         /*
          * Create a single element heap
          */
@@ -327,12 +354,12 @@ public class BinaryTreeSoftHeap<K> implements Heap<K>, MergeableHeap<K>, Seriali
 
     // --------------------------------------------------------------------
     @VisibleForTesting
-    static class RootList<K> implements Serializable {
+    static class RootList<K> implements Linked {
 
-        private static final long serialVersionUID = 1;
+        private static final long serialVersionUID = 2;
 
-        RootListNode<K> head;
-        RootListNode<K> tail;
+        transient RootListNode<K> head;
+        transient RootListNode<K> tail;
 
         RootList() {
             this.head = null;
@@ -342,14 +369,14 @@ public class BinaryTreeSoftHeap<K> implements Heap<K>, MergeableHeap<K>, Seriali
 
     // --------------------------------------------------------------------
     @VisibleForTesting
-    static class RootListNode<K> implements Serializable {
+    static class RootListNode<K> implements Linked {
 
-        private static final long serialVersionUID = 1;
+        private static final long serialVersionUID = 2;
 
-        RootListNode<K> next;
-        RootListNode<K> prev;
-        RootListNode<K> suffixMin;
-        TreeNode<K> root;
+        transient RootListNode<K> next;
+        transient RootListNode<K> prev;
+        transient RootListNode<K> suffixMin;
+        transient TreeNode<K> root;
 
         RootListNode(TreeNode<K> tree) {
             this.root = tree;
@@ -361,19 +388,19 @@ public class BinaryTreeSoftHeap<K> implements Heap<K>, MergeableHeap<K>, Seriali
 
     // --------------------------------------------------------------------
     @VisibleForTesting
-    static class TreeNode<K> implements Serializable {
+    static class TreeNode<K> implements Linked {
 
-        private static final long serialVersionUID = 1;
+        private static final long serialVersionUID = 2;
 
         int rank;
         // left child
-        TreeNode<K> left;
+        transient TreeNode<K> left;
         // right child
-        TreeNode<K> right;
+        transient TreeNode<K> right;
         // corrupted list head
-        SoftHandle<K> cHead;
+        transient SoftHandle<K> cHead;
         // corrupted list tail
-        SoftHandle<K> cTail;
+        transient SoftHandle<K> cTail;
         // corrupted list size
         long cSize;
         // corrupted key
@@ -401,12 +428,12 @@ public class BinaryTreeSoftHeap<K> implements Heap<K>, MergeableHeap<K>, Seriali
 
     // --------------------------------------------------------------------
     @VisibleForTesting
-    static class SoftHandle<K> implements Serializable {
+    static class SoftHandle<K> implements Linked {
 
-        private static final long serialVersionUID = 1;
+        private static final long serialVersionUID = 2;
 
         K key;
-        SoftHandle<K> next;
+        transient SoftHandle<K> next;
 
         SoftHandle(K key) {
             this.key = key;
@@ -739,6 +766,16 @@ public class BinaryTreeSoftHeap<K> implements Heap<K>, MergeableHeap<K>, Seriali
         // store final list
         rootList.head = resultHead;
         rootList.tail = resultTail;
+    }
+
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject();
+        Links.write(out, rootList);
+    }
+
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        Links.read(in);
     }
 
 }

@@ -1,5 +1,8 @@
 package org.jheaps.tree;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.lang.reflect.Array;
 import java.util.Comparator;
@@ -9,6 +12,8 @@ import org.jheaps.AddressableHeap;
 import org.jheaps.MergeableAddressableHeap;
 import org.jheaps.annotations.ConstantTime;
 import org.jheaps.annotations.LogarithmicTime;
+import org.jheaps.internal.Linked;
+import org.jheaps.internal.Links;
 
 /**
  * Rank-Pairing heaps. The heap is sorted according to the
@@ -79,7 +84,7 @@ import org.jheaps.annotations.LogarithmicTime;
  */
 public class RankPairingHeap<K, V> implements MergeableAddressableHeap<K, V>, Serializable {
 
-    private final static long serialVersionUID = 1;
+    private final static long serialVersionUID = 2;
 
     /**
      * Size of bucket array. Based on maximum rank.
@@ -395,6 +400,12 @@ public class RankPairingHeap<K, V> implements MergeableAddressableHeap<K, V>, Se
     @ConstantTime
     public void meld(MergeableAddressableHeap<K, V> other) {
         RankPairingHeap<K, V> h = (RankPairingHeap<K, V>) other;
+        if (h == this) {
+            throw new IllegalArgumentException("Cannot meld a heap with itself!");
+        }
+        if (this.other != this) {
+            throw new IllegalStateException("A heap cannot be used after a meld.");
+        }
 
         // check same comparator
         if (comparator != null) {
@@ -433,9 +444,9 @@ public class RankPairingHeap<K, V> implements MergeableAddressableHeap<K, V>, Se
     }
 
     // --------------------------------------------------------------------
-    static class Node<K, V> implements AddressableHeap.Handle<K, V>, Serializable {
+    static class Node<K, V> implements AddressableHeap.Handle<K, V>, Linked {
 
-        private final static long serialVersionUID = 1;
+        private final static long serialVersionUID = 2;
 
         /*
          * We maintain explicitly the belonging heap, instead of using an inner
@@ -445,9 +456,9 @@ public class RankPairingHeap<K, V> implements MergeableAddressableHeap<K, V>, Se
 
         K key;
         V value;
-        Node<K, V> p; // parent
-        Node<K, V> l; // left child
-        Node<K, V> r; // right child or next root
+        transient Node<K, V> p; // parent
+        transient Node<K, V> l; // left child
+        transient Node<K, V> r; // right child or next root
         int rank;
 
         Node(RankPairingHeap<K, V> heap, K key, V value) {
@@ -578,14 +589,13 @@ public class RankPairingHeap<K, V> implements MergeableAddressableHeap<K, V>, Se
         if (c > 0) {
             throw new IllegalArgumentException("Keys can only be decreased!");
         }
+        if (n.p == null && n.r == null) {
+            throw new IllegalArgumentException("Invalid handle!");
+        }
 
         n.key = newKey;
         if (c == 0) {
             return;
-        }
-
-        if (n.p == null && n.r == null) {
-            throw new IllegalArgumentException("Invalid handle!");
         }
 
         // already at root list, just update minimum if needed
@@ -726,6 +736,16 @@ public class RankPairingHeap<K, V> implements MergeableAddressableHeap<K, V>, Se
             u.rank = k;
             u = u.p;
         }
+    }
+
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject();
+        Links.write(out, minRoot);
+    }
+
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        Links.read(in);
     }
 
 }

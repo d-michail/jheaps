@@ -824,7 +824,7 @@ public class BinaryTreeSoftAddressableHeapTest {
         long total = 0;
         long corrupted = 0;
         SoftHandle<K, V> e = root.cHead;
-        while (e != null) {
+        while (e != root.cTail) {
             total++;
             if (comparator == null) {
                 if (((Comparable<? super K>) e.key).compareTo(root.cKey) < 0) {

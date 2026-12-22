@@ -17,6 +17,9 @@
  */
 package org.jheaps.monotone;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.util.Comparator;
 import java.util.NoSuchElementException;
@@ -24,6 +27,8 @@ import java.util.NoSuchElementException;
 import org.jheaps.AddressableHeap;
 import org.jheaps.annotations.ConstantTime;
 import org.jheaps.annotations.LogarithmicTime;
+import org.jheaps.internal.Linked;
+import org.jheaps.internal.Links;
 
 /**
  * Base abstract implementation of an addressable radix heap.
@@ -38,7 +43,7 @@ import org.jheaps.annotations.LogarithmicTime;
  */
 abstract class AbstractRadixAddressableHeap<K, V> implements AddressableHeap<K, V>, Serializable {
 
-    private static final long serialVersionUID = 1L;
+    private static final long serialVersionUID = 2L;
 
     /**
      * Denotes that a key does not belong to a bucket
@@ -329,14 +334,14 @@ abstract class AbstractRadixAddressableHeap<K, V> implements AddressableHeap<K, 
     /**
      * List Node
      */
-    protected class Node implements Handle<K, V>, Serializable {
+    protected class Node implements Handle<K, V>, Linked {
 
-        private static final long serialVersionUID = 1L;
+        private static final long serialVersionUID = 2L;
 
         K key;
         V value;
-        Node next;
-        Node prev;
+        transient Node next;
+        transient Node prev;
         int bucket;
 
         public Node(K key, V value) {
@@ -478,6 +483,16 @@ abstract class AbstractRadixAddressableHeap<K, V> implements AddressableHeap<K, 
                 }
             }
         }
+    }
+
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject();
+        Links.write(out, buckets, currentMin);
+    }
+
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        Links.read(in);
     }
 
 }

@@ -17,6 +17,9 @@
  */
 package org.jheaps.tree;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.util.Comparator;
 import java.util.NoSuchElementException;
@@ -25,6 +28,8 @@ import org.jheaps.AddressableHeap;
 import org.jheaps.MergeableAddressableHeap;
 import org.jheaps.annotations.ConstantTime;
 import org.jheaps.annotations.LogarithmicTime;
+import org.jheaps.internal.Linked;
+import org.jheaps.internal.Links;
 
 /**
  * Skew heaps. The heap is sorted according to the {@linkplain Comparable
@@ -68,7 +73,7 @@ import org.jheaps.annotations.LogarithmicTime;
  */
 public class SkewHeap<K, V> implements MergeableAddressableHeap<K, V>, Serializable {
 
-    private final static long serialVersionUID = 1;
+    private final static long serialVersionUID = 2;
 
     /**
      * The comparator used to maintain order in this heap, or null if it uses
@@ -280,6 +285,12 @@ public class SkewHeap<K, V> implements MergeableAddressableHeap<K, V>, Serializa
     @Override
     public void meld(MergeableAddressableHeap<K, V> other) {
         SkewHeap<K, V> h = (SkewHeap<K, V>) other;
+        if (h == this) {
+            throw new IllegalArgumentException("Cannot meld a heap with itself!");
+        }
+        if (this.other != this) {
+            throw new IllegalStateException("A heap cannot be used after a meld.");
+        }
 
         // check same comparator
         if (comparator != null) {
@@ -311,9 +322,9 @@ public class SkewHeap<K, V> implements MergeableAddressableHeap<K, V>, Serializa
     }
 
     // ~-----------------------------------------------------------------------------
-    static class Node<K, V> implements AddressableHeap.Handle<K, V>, Serializable {
+    static class Node<K, V> implements AddressableHeap.Handle<K, V>, Linked {
 
-        private final static long serialVersionUID = 1;
+        private final static long serialVersionUID = 2;
 
         /*
          * We maintain explicitly the belonging heap, instead of using an inner
@@ -323,8 +334,8 @@ public class SkewHeap<K, V> implements MergeableAddressableHeap<K, V>, Serializa
 
         K key;
         V value;
-        Node<K, V> o_c; // older child
-        Node<K, V> y_s; // younger sibling or parent
+        transient Node<K, V> o_c; // older child
+        transient Node<K, V> y_s; // younger sibling or parent
 
         Node(SkewHeap<K, V> heap, K key, V value) {
             this.heap = heap;
@@ -394,6 +405,9 @@ public class SkewHeap<K, V> implements MergeableAddressableHeap<K, V>, Serializa
 
         if (c > 0) {
             throw new IllegalArgumentException("Keys can only be decreased!");
+        }
+        if (n != root && n.y_s == null) {
+            throw new IllegalArgumentException("Invalid handle!");
         }
         if (c == 0 || root == n) {
             n.key = newKey;
@@ -711,6 +725,16 @@ public class SkewHeap<K, V> implements MergeableAddressableHeap<K, V>, Serializa
         }
 
         return newRoot;
+    }
+
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject();
+        Links.write(out, root);
+    }
+
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        Links.read(in);
     }
 
 }

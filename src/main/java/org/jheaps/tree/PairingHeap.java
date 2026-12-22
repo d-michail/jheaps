@@ -17,6 +17,9 @@
  */
 package org.jheaps.tree;
 
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.io.Serializable;
 import java.util.Comparator;
 import java.util.NoSuchElementException;
@@ -25,6 +28,8 @@ import org.jheaps.AddressableHeap;
 import org.jheaps.MergeableAddressableHeap;
 import org.jheaps.annotations.ConstantTime;
 import org.jheaps.annotations.LogarithmicTime;
+import org.jheaps.internal.Linked;
+import org.jheaps.internal.Links;
 
 /**
  * Pairing heaps. The heap is sorted according to the {@linkplain Comparable
@@ -89,7 +94,7 @@ import org.jheaps.annotations.LogarithmicTime;
  */
 public class PairingHeap<K, V> implements MergeableAddressableHeap<K, V>, Serializable {
 
-    private final static long serialVersionUID = 1;
+    private final static long serialVersionUID = 2;
 
     /**
      * The comparator used to maintain order in this heap, or null if it uses
@@ -275,6 +280,12 @@ public class PairingHeap<K, V> implements MergeableAddressableHeap<K, V>, Serial
     @LogarithmicTime(amortized = true)
     public void meld(MergeableAddressableHeap<K, V> other) {
         PairingHeap<K, V> h = (PairingHeap<K, V>) other;
+        if (h == this) {
+            throw new IllegalArgumentException("Cannot meld a heap with itself!");
+        }
+        if (this.other != this) {
+            throw new IllegalStateException("A heap cannot be used after a meld.");
+        }
 
         // check same comparator
         if (comparator != null) {
@@ -306,9 +317,9 @@ public class PairingHeap<K, V> implements MergeableAddressableHeap<K, V>, Serial
     }
 
     // --------------------------------------------------------------------
-    static class Node<K, V> implements AddressableHeap.Handle<K, V>, Serializable {
+    static class Node<K, V> implements AddressableHeap.Handle<K, V>, Linked {
 
-        private final static long serialVersionUID = 1;
+        private final static long serialVersionUID = 2;
 
         /*
          * We maintain explicitly the belonging heap, instead of using an inner
@@ -318,9 +329,9 @@ public class PairingHeap<K, V> implements MergeableAddressableHeap<K, V>, Serial
 
         K key;
         V value;
-        Node<K, V> o_c; // older child
-        Node<K, V> y_s; // younger sibling
-        Node<K, V> o_s; // older sibling or parent
+        transient Node<K, V> o_c; // older child
+        transient Node<K, V> y_s; // younger sibling
+        transient Node<K, V> o_s; // older sibling or parent
 
         Node(PairingHeap<K, V> heap, K key, V value) {
             this.heap = heap;
@@ -417,13 +428,12 @@ public class PairingHeap<K, V> implements MergeableAddressableHeap<K, V>, Serial
         if (c > 0) {
             throw new IllegalArgumentException("Keys can only be decreased!");
         }
+        if (n != root && n.o_s == null) {
+            throw new IllegalArgumentException("Invalid handle!");
+        }
         n.key = newKey;
         if (c == 0 || root == n) {
             return;
-        }
-
-        if (n.o_s == null) {
-            throw new IllegalArgumentException("Invalid handle!");
         }
 
         // unlink from parent
@@ -635,6 +645,16 @@ public class PairingHeap<K, V> implements MergeableAddressableHeap<K, V>, Serial
         } else {
             return linkWithComparator(s, f);
         }
+    }
+
+    private void writeObject(ObjectOutputStream out) throws IOException {
+        out.defaultWriteObject();
+        Links.write(out, root);
+    }
+
+    private void readObject(ObjectInputStream in) throws IOException, ClassNotFoundException {
+        in.defaultReadObject();
+        Links.read(in);
     }
 
 }
