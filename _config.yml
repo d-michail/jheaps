@@ -23,12 +23,10 @@ url: "https://d-michail.github.io" # the base hostname & protocol for your site,
 twitter_username: TheDMichail
 github_username:  d-michail
 
-google_analytics: UA-105674365-1
-
 # Build settings
 markdown: kramdown
 theme: minima
-gems:
+plugins:
   - jekyll-feed
 exclude:
   - Gemfile
