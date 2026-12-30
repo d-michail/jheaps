@@ -2,5 +2,6 @@ org.jheaps
 org.jheaps.annotations
 org.jheaps.array
 org.jheaps.dag
+org.jheaps.internal
 org.jheaps.monotone
 org.jheaps.tree

@@ -34,6 +34,8 @@ The library contains an extensive collection of heap data structures such as:
   * Pairing mergeable and addressable heaps
   * Pure variant of Pairing heaps
   * Costless-meld variant of Pairing heaps
+  * Slim heaps (upcoming release)
+  * Smooth heaps (upcoming release)
   * Rank-Pairing (type-1) mergeable and addressable heaps
   * Leftist mergeable and addressable heaps
   * Explicit binary tree addressable heaps
@@ -61,14 +63,14 @@ The library contains an extensive collection of heap data structures such as:
 
 ### Latest version & Requirements
 
-The latest version of JHeaps is 0.16.
+The latest version of JHeaps is 0.17.
 
 Every JHeaps release is published to the Maven Central Repository. You can add a dependency from your project as follows:
 
 ```
   <groupId>org.jheaps</groupId>
   <artifactId>jheaps</artifactId>
-  <version>0.16</version>
+  <version>0.17</version>
 ```
 
 ### Documentation
@@ -80,15 +82,59 @@ Extensive documentation of the available classes and interfaces can be found in 
 
 The library requires JDK 8 and above.
 
-### Python Bindings
+### Rust Port
 
-We also provide Python bindings which compile the Java library into a native shared library using 
-[GraalVM](https://www.graalvm.org/).
-The result is a native self-contained library with no dependency on the JVM! For more information 
-see the following links: 
+[rheaps](https://github.com/d-michail/rheaps) is an idiomatic Rust port of JHeaps. It provides array, tree,
+DAG, double-ended, addressable, meldable, soft and monotone heaps behind a small set of common traits.
+Add it to your project with:
+
+```
+cargo add rheaps
+```
+
+For more information see the following links:
+
+* <https://crates.io/crates/rheaps>
+* <https://docs.rs/rheaps>
+* <https://github.com/d-michail/rheaps>
+
+### Python Packages
+
+There are two Python packages, neither of which requires a JVM.
+
+The [rheaps](https://pypi.org/project/rheaps/) package is new and provides Python bindings for the Rust port,
+built with [PyO3](https://pyo3.rs). Install it with `pip install rheaps`.
+
+* <https://pypi.org/project/rheaps/>
+* <https://python-rheaps.readthedocs.io/en/latest/>
+* <https://github.com/d-michail/python-rheaps>
+
+The [jheaps](https://pypi.org/project/jheaps/) package provides Python bindings for the Java library itself,
+compiled into a self-contained native shared library using [GraalVM](https://www.graalvm.org/). Install it with
+`pip install jheaps`.
 
 * <https://pypi.org/project/jheaps/>
 * <https://python-jheaps.readthedocs.io/en/latest/>
 * <https://github.com/d-michail/python-jheaps/>
 * <https://github.com/d-michail/jheaps-capi/>
 
+### Citing JHeaps
+
+If you use JHeaps in your research, please cite the following paper:
+
+D. Michail. [JHeaps: An open-source library of priority queues](https://doi.org/10.1016/j.softx.2021.100869).
+SoftwareX, 16:100869, 2021.
+
+```
+@article{michail2021jheaps,
+  title={JHeaps: An open-source library of priority queues},
+  author={Michail, Dimitrios},
+  journal={SoftwareX},
+  volume={16},
+  pages={100869},
+  year={2021},
+  publisher={Elsevier},
+  doi={10.1016/j.softx.2021.100869},
+  url={https://doi.org/10.1016/j.softx.2021.100869}
+}
+```
